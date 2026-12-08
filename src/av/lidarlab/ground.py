@@ -108,8 +108,52 @@ def ransac_ground(xyz, iters: int = 100, dist: float = 0.15, seed=1, max_range: 
     Returns:
         dict ``{normal [a, b, c], d, inliers (count of best RANSAC plane), candidates (m), height (n,) float32}``.
     """
-    # TODO 2: write your code here (see README).
-    raise NotImplementedError("TODO 2")
+    p = np.asarray(xyz, dtype=np.float32).reshape(-1, 3).astype(np.float64)
+    near = p[p[:, 0] ** 2 + p[:, 1] ** 2 <= max_range ** 2]
+    candidates = near[::max(1, len(near) // sample)]
+    x, y, z = candidates.T
+    count = len(candidates)
+
+    rng = np.random.default_rng(seed)
+    best_count = 0
+    best_mask = None
+    if count >= 3:
+        for _ in range(iters):
+            p0, p1, p2 = candidates[rng.choice(count, size=3, replace=False)]
+            normal = np.cross(p1 - p0, p2 - p0)
+            length = np.linalg.norm(normal)
+            if length < 1e-9:
+                continue
+            normal /= length
+            if normal[2] < 0:
+                normal = -normal
+            a, b, c = normal
+            if c <= 0 or c < min_normal_z:
+                continue
+            offset = -float(normal @ p0)
+            inliers = np.abs(a * x + b * y + c * z + offset) <= dist
+            n_inliers = int(np.count_nonzero(inliers))
+            if best_mask is None or n_inliers > best_count:
+                best_plane = (a, b, c, offset)
+                best_count, best_mask = n_inliers, inliers
+
+    if best_mask is None:
+        z0 = float(np.percentile(z, 5)) if count else 0.0
+        best_plane = (0.0, 0.0, 1.0, -z0)
+        best_mask = np.abs(z - z0) <= dist
+
+    a, b, c, d = best_plane
+    support = candidates[best_mask]
+    if len(support) >= 3:
+        design = np.column_stack((support[:, :2], np.ones(len(support))))
+        (slope_x, slope_y, intercept), _, rank, _ = np.linalg.lstsq(design, support[:, 2], rcond=None)
+        scale = math.sqrt(slope_x ** 2 + slope_y ** 2 + 1)
+        if rank == 3 and 1 / scale >= min_normal_z:
+            a, b, c, d = -slope_x / scale, -slope_y / scale, 1 / scale, -intercept / scale
+
+    height = (a * p[:, 0] + b * p[:, 1] + c * p[:, 2] + d).astype(np.float32)
+    return {"normal": [float(a), float(b), float(c)], "d": float(d),
+            "inliers": best_count, "candidates": count, "height": height}
 
 
 def plane_z(g, x, y):

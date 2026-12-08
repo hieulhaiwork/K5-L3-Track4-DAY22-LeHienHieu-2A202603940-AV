@@ -31,8 +31,15 @@ def iou_2d(a, b) -> float:
     2. ``inter = iw * ih``; ``union = area(a) + area(b) - inter`` with ``area = max(0, x2-x1) * max(0, y2-y1)``;
     3. return ``inter / union``, or ``0.0`` when ``union <= 0`` (degenerate boxes).
     """
-    # TODO 8: write your code here (see README).
-    raise NotImplementedError("TODO 8")
+    ax1, ay1, ax2, ay2 = a
+    bx1, by1, bx2, by2 = b
+    width = min(ax2, bx2) - max(ax1, bx1)
+    height = min(ay2, by2) - max(ay1, by1)
+    if width <= 0 or height <= 0:
+        return 0.0
+    intersection = width * height
+    union = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - intersection
+    return float(intersection / union) if union > 0 else 0.0
 
 
 def box_2d(cam, b):
